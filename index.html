@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#17251d">
+<title>Imperio II — Prototipo</title>
+<style>
+:root{color-scheme:dark;--gold:#e7bd70;--panel:rgba(17,25,22,.9)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18251d;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#f7f1df;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+.top{position:fixed;top:env(safe-area-inset-top,10px);left:10px;right:10px;display:flex;gap:7px;justify-content:space-between;pointer-events:none}
+.resource,.pill{background:var(--panel);border:1px solid #7d765c;border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 3px 12px #0006;backdrop-filter:blur(8px)}
+.resource b{color:var(--gold);font-variant-numeric:tabular-nums}
+.brand{position:fixed;top:calc(env(safe-area-inset-top,10px) + 49px);left:12px;font-weight:800;letter-spacing:.08em;text-shadow:0 2px 5px #000;font-size:13px;color:#f3d18b;pointer-events:none}
+.panel{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,8px) + 10px);background:var(--panel);border:1px solid #85795b;border-radius:16px;padding:10px;backdrop-filter:blur(10px);box-shadow:0 6px 24px #0008}
+.status{font-size:12px;color:#d9d0b7;margin:0 0 8px;min-height:18px}
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+button{border:1px solid #9a8558;background:linear-gradient(#66563a,#403725);color:#fff4d9;border-radius:11px;padding:11px 4px;font-weight:700;font-size:12px;min-height:45px}
+button:active{transform:scale(.97);filter:brightness(1.2)}
+.hint{position:fixed;top:calc(env(safe-area-inset-top,10px) + 76px);left:12px;right:12px;text-align:center;font-size:11px;color:#fff0c7;text-shadow:0 2px 4px #000;pointer-events:none}
+#toast{position:fixed;top:45%;left:50%;transform:translate(-50%,-50%);background:#101812eF;border:1px solid #c9a65e;border-radius:12px;padding:12px 16px;font-size:13px;display:none;max-width:85%;text-align:center}
+@media(min-width:700px){.panel{max-width:620px;left:50%;right:auto;width:calc(100% - 24px);transform:translateX(-50%)}.top{max-width:700px;left:50%;right:auto;width:calc(100% - 24px);transform:translateX(-50%)}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div class="top">
+ <div class="resource">🍎 Comida <b id="food">200</b></div>
+ <div class="resource">🪵 Madera <b id="wood">200</b></div>
+ <div class="resource">🪙 Oro <b id="gold">100</b></div>
+ <div class="resource">🪨 Piedra <b id="stone">100</b></div>
+</div>
+<div class="brand">IMPERIO II <span style="color:#fff;font-weight:500">· EDICIÓN MÓVIL</span></div>
+<div class="hint">Toca un aldeano para seleccionarlo · toca el terreno para moverlo</div>
+<div class="panel">
+ <p class="status" id="status">Selecciona un aldeano para comenzar. Objetivo: construir tu imperio.</p>
+ <div class="actions">
+  <button id="villager">👤 Aldeano<br>50 🍎</button>
+  <button id="house">🏠 Casa<br>木 50</button>
+  <button id="lumber">🌲 Tal madera</button>
+  <button id="reset">↻ Reiniciar</button>
+ </div>
+</div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('game');
+if(!window.THREE){root.innerHTML='<p style="padding:30px">No se pudo cargar el motor 3D. Comprueba tu conexión a internet.</p>';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ab4b0);scene.fog=new THREE.Fog(0x9ab4b0,24,55);
+const camera=new THREE.OrthographicCamera(-12,12,12,-12,.1,100);
+camera.position.set(15,19,15);camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe6f2ff,0x5a4930,2.0));
+const sun=new THREE.DirectionalLight(0xffe0aa,2.5);sun.position.set(-8,18,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-18;sun.shadow.camera.right=18;sun.shadow.camera.top=18;sun.shadow.camera.bottom=-18;scene.add(sun);
+const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,roughness});
+const grass=mat(0x66834b), grass2=mat(0x718d52), wood=mat(0x755034), roof=mat(0x8a4930), stoneM=mat(0x8b887b), leaf=mat(0x315b35), leaf2=mat(0x456d38), skin=mat(0xe0b58a), blue=mat(0x345b91), goldM=mat(0xc69a48);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60),grass);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(40,40,0x526a42,0x60794a);grid.position.y=.015;grid.material.transparent=true;grid.material.opacity=.12;scene.add(grid);
+const units=[],trees=[],buildings=[];let selected=null,resources={food:200,wood:200,gold:100,stone:100};
+function box(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o;}
+function makeTree(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,.85,7),wood);trunk.position.y=.42;trunk.castShadow=true;g.add(trunk);
+ const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.72,1),Math.random()>.5?leaf:leaf2);crown.position.y=1.25;crown.scale.set(1,1.05,1);crown.castShadow=true;g.add(crown);
+ scene.add(g);trees.push(g);return g;
+}
+for(let i=0;i<52;i++){let x=(Math.random()-.5)*34,z=(Math.random()-.5)*34;if(Math.abs(x)<5&&Math.abs(z)<5)continue;makeTree(x,z);}
+function makeHouse(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(2.1,1.35,1.8),mat(0xc4ad83));base.position.y=.68;base.castShadow=true;base.receiveShadow=true;g.add(base);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(1.65,.95,4),roof);r.position.y=1.78;r.rotation.y=Math.PI/4;r.scale.set(1,1,0.8);r.castShadow=true;g.add(r);
+ const door=new THREE.Mesh(new THREE.BoxGeometry(.38,.72,.06),wood);door.position.set(0,.38,.93);g.add(door);
+ scene.add(g);buildings.push(g);return g;
+}
+function makeTown(){
+ const g=new THREE.Group();g.position.set(0,0,0);
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(1.65,1.8,1.8,8),stoneM);base.position.y=.9;base.castShadow=true;g.add(base);
+ const upper=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.25,1.4,8),mat(0xb9aa8d));upper.position.y=2.45;upper.castShadow=true;g.add(upper);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(1.35,1.25,8),roof);r.position.y=3.75;r.castShadow=true;g.add(r);
+ const flag=box(.08,1.1,.08,goldM,0,4.85,0);const cloth=new THREE.Mesh(new THREE.BoxGeometry(.65,.38,.05),blue);cloth.position.set(.32,5.08,0);g.add(cloth);
+ scene.add(g);buildings.push(g);
+}
+makeTown();makeHouse(3.8,2.2);makeHouse(-3.8,2.5);
+function makeVillager(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);
+ const body=new THREE.Mesh(new THREE.CylinderGeometry(.22,.27,.72,7),blue);body.position.y=.72;body.castShadow=true;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.2,10,8),skin);head.position.y=1.22;head.castShadow=true;g.add(head);
+ const hat=new THREE.Mesh(new THREE.ConeGeometry(.25,.22,8),mat(0x765035));hat.position.y=1.43;g.add(hat);
+ const legs=new THREE.Mesh(new THREE.BoxGeometry(.32,.38,.22),wood);legs.position.y=.22;g.add(legs);
+ g.userData={target:new THREE.Vector3(x,0,z),moving:false};scene.add(g);units.push(g);return g;
+}
+makeVillager(-1.6,3.1);makeVillager(-2.4,3.7);makeVillager(2.4,-2.6);
+function setStatus(s){document.getElementById('status').textContent=s;}
+function toast(s){const t=document.getElementById('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',1800);}
+function updateResources(){for(const k in resources)document.getElementById(k).textContent=resources[k];}
+function selectUnit(u){if(selected)selected.traverse(o=>{if(o.material&&o.material.emissive)o.material.emissive.setHex(0x000000);});selected=u;setStatus('Aldeano seleccionado. Toca el terreno para darle una orden.');}
+const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+function pointerDown(e){const rect=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-rect.left)/rect.width)*2-1;pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;ray.setFromCamera(pointer,camera);
+ const hits=ray.intersectObjects(units,true);if(hits.length){let o=hits[0].object;while(o.parent&&!units.includes(o))o=o.parent;if(units.includes(o)){selectUnit(o);return;}}
+ const floor=ray.intersectObject(ground);if(floor.length&&selected){const p=floor[0].point;selected.userData.target.set(p.x,0,p.z);selected.userData.moving=true;setStatus('Aldeano en camino a la nueva posición.');}
+}
+renderer.domElement.addEventListener('pointerdown',pointerDown);
+document.getElementById('villager').onclick=()=>{if(resources.food<50){toast('No tienes suficiente comida.');return;}resources.food-=50;makeVillager(-2+Math.random()*4,4+Math.random()*2);updateResources();toast('¡Nuevo aldeano entrenado!');};
+document.getElementById('house').onclick=()=>{if(resources.wood<50){toast('No tienes suficiente madera.');return;}resources.wood-=50;makeHouse(-5+Math.random()*10,-4+Math.random()*2);updateResources();toast('¡Casa construida!');};
+document.getElementById('lumber').onclick=()=>{if(!selected){toast('Primero selecciona un aldeano.');return;}resources.wood+=25;updateResources();setStatus('El aldeano ha recogido 25 de madera.');toast('+25 madera');};
+document.getElementById('reset').onclick=()=>{resources={food:200,wood:200,gold:100,stone:100};updateResources();toast('Recursos restaurados.');};
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientY<innerHeight-150){dragging=true;lastX=e.clientX;lastY=e.clientY;}});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging||e.buttons===0)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;camera.position.x-=dx*.025;camera.position.z-=dy*.025;camera.lookAt(camera.position.x-15,camera.position.y-19,camera.position.z-15);});
+renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+renderer.domElement.addEventListener('pointercancel',()=>dragging=false);
+let last=0;function animate(t){requestAnimationFrame(animate);const dt=Math.min((t-last)/1000,.05);last=t;
+ for(const u of units){const d=u.position.distanceTo(u.userData.target);if(d>.08){const step=Math.min(d,dt*2.1);u.position.lerp(u.userData.target,step/d);u.rotation.y=Math.atan2(u.userData.target.x-u.position.x,u.userData.target.z-u.position.z);}}
+ renderer.render(scene,camera);}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{const w=innerWidth,h=innerHeight;camera.left=-12*w/h/1.0;camera.right=12*w/h/1.0;camera.top=12;camera.bottom=-12;camera.updateProjectionMatrix();renderer.setSize(w,h);});
+})();
+</script>
+</body></html>
